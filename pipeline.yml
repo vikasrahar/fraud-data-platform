@@ -1,0 +1,38 @@
+# The whole pipeline in order. run.py and the Airflow DAG both read this file.
+name: fraud_data_platform
+schedule: null            # for example "0 6 * * *" to run daily in Airflow
+retries: 1
+steps:
+  - id: setup
+    job: jobs.setup
+    needs: []
+  - id: download
+    job: jobs.download
+    needs: [setup]
+  - id: produce
+    job: jobs.produce
+    needs: [download]
+  - id: bronze
+    job: jobs.bronze
+    needs: [produce]
+  - id: silver
+    job: jobs.silver
+    needs: [bronze]
+  - id: features
+    job: jobs.features
+    needs: [silver]
+  - id: train
+    job: jobs.train
+    needs: [features]
+  - id: screening
+    job: jobs.screening
+    needs: [silver]
+  - id: quality
+    job: jobs.quality
+    needs: [train, screening]
+  - id: kpis
+    job: jobs.kpis
+    needs: [quality]
+  - id: report
+    job: jobs.report
+    needs: [kpis]

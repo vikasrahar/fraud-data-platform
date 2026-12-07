@@ -1,0 +1,8 @@
+# Data and models are never committed: they are large and have their own licences
+data/
+reports/kpi_report_sample.md
+__pycache__/
+.pytest_cache/
+.venv/
+kaggle.json
+.env

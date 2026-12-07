@@ -1,0 +1,108 @@
+name: fraud-platform
+
+x-pipeline: &pipeline
+  image: fraud-platform:local
+  volumes:
+    - .:/app
+    - state:/state
+  environment: &env
+    STORAGE: iceberg
+    DATA_DIR: /app/data
+    STATE_DIR: /state
+    SPARK_MEMORY: 3g
+    AWS_ACCESS_KEY_ID: local
+    AWS_SECRET_ACCESS_KEY: localsecret
+    AWS_REGION: us-east-1
+    AWS_REQUEST_CHECKSUM_CALCULATION: when_required
+    AWS_RESPONSE_CHECKSUM_VALIDATION: when_required
+
+services:
+  kafka:
+    image: apache/kafka:4.1.2
+    environment:
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_LISTENERS: PLAINTEXT://:19092,CONTROLLER://:9093
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:19092
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: PLAINTEXT:PLAINTEXT,CONTROLLER:PLAINTEXT
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
+      KAFKA_INTER_BROKER_LISTENER_NAME: PLAINTEXT
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_LOG_DIRS: /var/lib/kafka/data
+      KAFKA_LOG_RETENTION_HOURS: -1
+    volumes:
+      - kafkadata:/var/lib/kafka/data
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:19092 --list"]
+      interval: 10s
+      timeout: 10s
+      retries: 20
+
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: iceberg
+      POSTGRES_PASSWORD: iceberg          # local demo only
+      POSTGRES_DB: iceberg
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U iceberg"]
+      interval: 5s
+      retries: 20
+
+  s3:
+    image: chrislusf/seaweedfs:3.97        # S3-compatible storage
+    command: server -s3 -dir=/data -ip=s3 -ip.bind=0.0.0.0 -master.volumeSizeLimitMB=1024 -volume.max=50
+    volumes:
+      - s3data:/data
+    healthcheck:
+      test: ["CMD-SHELL", "nc -z 127.0.0.1 8333"]
+      interval: 5s
+      retries: 30
+
+  trino:
+    image: trinodb/trino:482
+    ports:
+      - "127.0.0.1:8080:8080"
+    volumes:
+      - ./docker/trino/catalog/lake.properties:/etc/trino/catalog/lake.properties:ro
+    depends_on:
+      postgres: {condition: service_healthy}
+      s3: {condition: service_healthy}
+
+  pipeline:
+    <<: *pipeline
+    build: .
+    profiles: ["jobs"]
+    depends_on:
+      kafka: {condition: service_healthy}
+      postgres: {condition: service_healthy}
+      s3: {condition: service_healthy}
+
+  airflow:
+    <<: *pipeline
+    profiles: ["airflow"]
+    ports:
+      - "127.0.0.1:8081:8080"
+    environment:
+      <<: *env
+      AIRFLOW_HOME: /state/airflow
+      AIRFLOW__CORE__DAGS_FOLDER: /app/dags
+      AIRFLOW__CORE__LOAD_EXAMPLES: "False"
+      AIRFLOW__CORE__SIMPLE_AUTH_MANAGER_ALL_ADMINS: "True"   # no password: local demo only
+    command: bash -c "export PATH=/opt/airflow-venv/bin:$$PATH && exec airflow standalone"
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/airflow-venv/bin/airflow dags list 2>/dev/null | grep -q fraud_data_platform"]
+      interval: 15s
+      timeout: 30s
+      retries: 40
+
+volumes:
+  kafkadata:
+  pgdata:
+  s3data:
+  state:

@@ -1,0 +1,36 @@
+# All settings you may want to change are here.
+
+data:
+  ulb_url: "https://zenodo.org/records/7395559/files/creditcard.csv?download=1"
+  sdn_url: "https://sanctionslistservice.ofac.treas.gov/api/PublicationPreview/exports/SDN.CSV"
+  ecb_url: "https://data-api.ecb.europa.eu/service/data/EXR/D.USD+GBP.EUR.SP00.A?format=csvdata"
+  # The datasets hide the real dates, so these start dates are assumptions
+  ulb_start_date: "2013-09-01"
+  ieee_start_date: "2017-12-01"
+  transfer_start_date: "2026-01-01"
+  ieee_max_rows: 100000        # 0 means use every row (needs much more memory)
+
+transfers:                     # made-up bank transfers
+  days: 30
+  customers: 1000
+  per_day: 800
+  planted_sanctioned_payees: 25
+
+kafka:
+  messages_per_second: 0       # 0 means as fast as possible
+
+model:
+  train_share: 0.6
+  validation_share: 0.2        # the rest is the test period
+
+decisions:                     # assumed costs in pounds
+  review_cost: 3.0
+  wrong_block_cost: 15.0
+  review_catch_rate: 0.9
+  max_review_share: 0.01       # reviewers can check at most 1% of payments
+
+screening:
+  match_score: 0.88            # 0 to 1: how similar two names must be
+
+quality:
+  max_quarantine_pct: 1.0
