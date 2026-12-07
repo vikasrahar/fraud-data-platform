@@ -56,9 +56,10 @@ services:
 
   s3:
     image: chrislusf/seaweedfs:3.97        # S3-compatible storage
-    command: server -s3 -dir=/data -ip=s3 -ip.bind=0.0.0.0 -master.volumeSizeLimitMB=1024 -volume.max=50
+    command: server -s3 -s3.config=/etc/seaweedfs/s3_identities.json -dir=/data -ip=s3 -ip.bind=0.0.0.0 -master.volumeSizeLimitMB=1024 -volume.max=50
     volumes:
       - s3data:/data
+      - ./docker/s3_identities.json:/etc/seaweedfs/s3_identities.json:ro
     healthcheck:
       test: ["CMD-SHELL", "nc -z 127.0.0.1 8333"]
       interval: 5s
@@ -70,6 +71,12 @@ services:
       - "127.0.0.1:8080:8080"
     volumes:
       - ./docker/trino/catalog/lake.properties:/etc/trino/catalog/lake.properties:ro
+    healthcheck:
+      test: ["CMD-SHELL", "curl -s http://localhost:8080/v1/info | grep -q '\"starting\":false'"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+      start_period: 180s
     depends_on:
       postgres: {condition: service_healthy}
       s3: {condition: service_healthy}

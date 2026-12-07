@@ -13,12 +13,27 @@ import shutil
 import subprocess
 import sys
 import time
+from pathlib import Path
 
 
 def compose(*args, check=True):
     command = ["docker", "compose", *args]
     print("> " + " ".join(command), flush=True)
     return subprocess.run(command, check=check)
+
+
+MODE_FILE = Path("data") / ".last_mode"
+
+
+def clear_data_if_mode_changed(mode):
+    """Sample and real data must never mix in Kafka or the tables, so clear them when the mode changes."""
+    MODE_FILE.parent.mkdir(exist_ok=True)
+    previous = MODE_FILE.read_text().strip() if MODE_FILE.exists() else None
+    if previous and previous != mode:
+        print(f"Last run was '{previous}', this one is '{mode}'. Clearing stored data so they do not mix.")
+        print("(Downloaded files in the data folder are kept.)")
+        compose("--profile", "airflow", "down", "--volumes")
+    MODE_FILE.write_text(mode)
 
 
 def main():
@@ -34,6 +49,7 @@ def main():
 
     if args.reset:
         compose("--profile", "airflow", "down", "--volumes")
+        MODE_FILE.unlink(missing_ok=True)
         return
     if args.stop:
         compose("--profile", "airflow", "down")
@@ -42,6 +58,7 @@ def main():
     if args.sample and args.airflow:
         sys.exit("Use --sample without --airflow")
     sample = ["-e", "SAMPLE=1"] if args.sample else []
+    clear_data_if_mode_changed("sample" if args.sample else "real")
     compose("build", "pipeline")
     compose("up", "-d", "--wait", "kafka", "postgres", "s3", "trino")
     if args.airflow:

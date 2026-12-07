@@ -3,6 +3,7 @@
 data:
   ulb_url: "https://zenodo.org/records/7395559/files/creditcard.csv?download=1"
   sdn_url: "https://sanctionslistservice.ofac.treas.gov/api/PublicationPreview/exports/SDN.CSV"
+  frankfurter_url: "https://api.frankfurter.dev/v1"   # backup copy of the ECB rates
   ecb_url: "https://data-api.ecb.europa.eu/service/data/EXR/D.USD+GBP.EUR.SP00.A?format=csvdata"
   # The datasets hide the real dates, so these start dates are assumptions
   ulb_start_date: "2013-09-01"
